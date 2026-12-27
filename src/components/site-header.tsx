@@ -1,0 +1,84 @@
+import Link from "next/link";
+
+export const sections = [
+  { href: "/#new-in", label: "New in" },
+  { href: "/#outerwear", label: "Outerwear" },
+  { href: "/#knitwear", label: "Knitwear" },
+  { href: "/#leather", label: "Leather goods" },
+  { href: "/#evening", label: "Evening" },
+  { href: "/#menswear", label: "Menswear" },
+];
+
+const iconProps = {
+  width: 20,
+  height: 20,
+  viewBox: "0 0 20 20",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.25,
+  "aria-hidden": true,
+} as const;
+
+export function SiteHeader() {
+  return (
+    <>
+      <a
+        href="#content"
+        className="btn btn-primary sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-20"
+      >
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-10 bg-canvas">
+        <div className="header-bar">
+          <div>
+            <Link href="/#menswear" className="link-quiet text-caption">
+              Winter tailoring
+            </Link>
+          </div>
+          <Link
+            href="/"
+            className="text-title tracking-[0.18em] whitespace-nowrap uppercase"
+          >
+            Atelier Store
+          </Link>
+          {/* Search and bag have no pages yet, so they are not prefetched. */}
+          <div className="-mr-3 flex">
+            <Link
+              href="/search"
+              prefetch={false}
+              aria-label="Search"
+              className="grid size-11 place-items-center"
+            >
+              <svg {...iconProps}>
+                <circle cx="8.75" cy="8.75" r="5.75" />
+                <path d="m13 13 4.5 4.5" />
+              </svg>
+            </Link>
+            <Link
+              href="/bag"
+              prefetch={false}
+              aria-label="Shopping bag"
+              className="grid size-11 place-items-center"
+            >
+              <svg {...iconProps}>
+                <path d="M3.5 6.5h13l.75 11H2.75z" />
+                <path d="M7 8.5V5a3 3 0 0 1 6 0v3.5" />
+              </svg>
+            </Link>
+          </div>
+        </div>
+      </header>
+      <nav aria-label="Main" className="tabs md:justify-center md:gap-8">
+        {sections.map(({ href, label }) => (
+          <Link
+            key={href}
+            href={href}
+            className="focus-visible:-outline-offset-2"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}

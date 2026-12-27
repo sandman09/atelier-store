@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## Commands
+
+```bash
+npm run dev          # http://localhost:3000
+npm run build        # needs .env.local values, not just at runtime
+npm run lint
+npm run typecheck    # runs `next typegen` first; plain `tsc` can miss generated route types
+npm run db:generate  # SQL migrations from src/db/schema.ts into ./drizzle
+npm run db:migrate   # applies migrations to DATABASE_URL
+npm run db:seed      # starting catalogue; keeps existing rows, so safe to rerun
+npm run db:studio
+```
+
+No test runner is configured.
+
+Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`. `drizzle.config.ts` loads env files through `@next/env`, so drizzle-kit uses the same `.env.local` as Next.js.
+
+## Architecture
+
+Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on Neon Postgres. The storefront has a homepage and product pages backed by the database; auth is only a route so far.
+
+- **Request path for auth:** `src/app/api/auth/[...all]/route.ts` → `auth` (`src/lib/auth.ts`) → Drizzle adapter → `db` (`src/db/index.ts`). Client components use `authClient` from `src/lib/auth-client.ts`; server code uses `auth`.
+- **One schema file for everything:** `src/db/schema.ts` feeds the `db` client, the Better Auth adapter and drizzle-kit. Better Auth's tables must be exported from it. It is also loaded outside Next.js (drizzle-kit, the seed script), so use relative imports there, not `@/`.
+- **`src/db/index.ts` throws on import if `DATABASE_URL` is unset**, and `auth.ts` imports it, which is why builds need the env vars.
+- **The database driver is `drizzle-orm/neon-http`, which has no interactive transactions:** `db.transaction()` throws. Use `db.batch()`, or switch to a different driver if a flow needs real transactions.
+
+### Database conventions
+
+- Read products only through `src/lib/catalog.ts`. Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag.
+- Cached stock can be out of date. Anything that sells or reserves stock must read and update it directly in the database.
+- Money is integer euro cents (`priceCents`). Display it with `formatPrice` from `src/lib/product.ts`.
+- Stock is a column on `products`, and photos are JSON on the product row. Both are deliberate while there are no variants; do not split them into tables without a need.
+- Homepage rows are curated, not categories: `homeSection` picks the row and `sortOrder` the position.
+- Change the schema through `db:generate` and `db:migrate`, and never edit a migration that has been applied. Migrate before building, because the build reads products.
+
+### Next.js config that changes how code is written
+
+- `cacheComponents: true`: data fetching is dynamic by default, and caching is opt-in with `use cache`, `cacheLife` and `cacheTag`. Do not export `runtime` from route segments. Client-side navigation hides previous routes instead of unmounting them, so component state persists.
+- `partialPrefetching: true`: links prefetch only a route's shared App Shell; content that depends on `params` or `searchParams` resolves after navigation unless the link sets `prefetch={true}`.
+- Tailwind runs through the `@tailwindcss/turbopack` loader rule in `next.config.ts`. There is no PostCSS or Tailwind config file; theme tokens live in the `@theme` block of `src/app/globals.css`.
+
+### Design system
+
+`src/app/globals.css` holds the tokens and the custom utilities (`container-*`, `grid-products`, `grid-split`, `rail`, `stage`, `media-frame`, `media-scrim`, `header-bar`, `tabs`, `btn` + variant, `link`, `link-quiet`). Use these before adding new ones.
+
+- Monochrome, light theme only: photography supplies the color. Images are square-cornered, controls use `rounded-control` (2px), and there are no shadows; separate content with space or a hairline (`border-t`).
+- Use the semantic type sizes (`text-display`, `text-title`, `text-heading`, `text-body`, `text-caption`, `text-micro`, `text-label uppercase`). They set line height, and weight where it matters. Headings are deliberately small; do not scale them up for emphasis.
+- `gutter`, `section` and `stack` spacing is fluid, so avoid adding breakpoint overrides to it. Text inside a product tile uses `px-inset`.
+
+## Auth is not set up yet
+
+No sign-in methods are enabled and the schema has no auth tables, so `/api/auth/*` returns a 500 "schema mismatch" error. To enable it:
+
+1. Configure sign-in methods in `src/lib/auth.ts`.
+2. Run `npx auth@latest generate --config src/lib/auth.ts --output src/db/auth-schema.ts`. Do not output to `schema.ts`, which holds the product tables. Then add `export * from "./auth-schema";` to `src/db/schema.ts`.
+3. Run `npm run db:generate`, then `npm run db:migrate`.
+
+Remove this section once that is done.
