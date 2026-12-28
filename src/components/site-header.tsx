@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountLink } from "./account-link";
 
 export const sections = [
   { href: "/new-arrivals", label: "New in" },
@@ -41,11 +42,10 @@ export function SiteHeader() {
           >
             Atelier Store
           </Link>
-          {/* Search and bag have no pages yet, so they are not prefetched. */}
+          {/* The bag has no page yet, so it is not prefetched. */}
           <div className="-mr-3 flex">
             <Link
               href="/search"
-              prefetch={false}
               aria-label="Search"
               className="grid size-11 place-items-center"
             >
@@ -54,6 +54,12 @@ export function SiteHeader() {
                 <path d="m13 13 4.5 4.5" />
               </svg>
             </Link>
+            <AccountLink>
+              <svg {...iconProps}>
+                <circle cx="10" cy="6.5" r="3.5" />
+                <path d="M3 17.5c.5-3.75 3.25-5.5 7-5.5s6.5 1.75 7 5.5" />
+              </svg>
+            </AccountLink>
             <Link
               href="/bag"
               prefetch={false}

@@ -1,4 +1,4 @@
-import { asc, desc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { categories, products } from "@/db/schema";
@@ -127,4 +127,53 @@ export async function getCollectionSlugs() {
 
   const rows = await db.select({ slug: categories.slug }).from(categories);
   return rows.map(({ slug }) => slug);
+}
+
+/** Products matching every word of a search, those matching by name first. */
+export async function searchProducts(query: string) {
+  // Reduce the query to plain words, so equivalent searches share a cache
+  // entry and nothing in it acts as a pattern.
+  const words = query
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    // "loafers" should find "loafer".
+    .map((word) =>
+      word.length > 3 && /[^s]s$/.test(word) ? word.slice(0, -1) : word,
+    );
+
+  return words.length > 0 ? findProducts([...new Set(words)]) : [];
+}
+
+async function findProducts(words: string[]) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("products");
+
+  const name = searchable(products.name);
+  const other = searchable(
+    sql`concat_ws(' ', ${products.detail}, ${categories.name}, array_to_string(${products.features}, ' '))`,
+  );
+
+  // Names match anywhere, so "shirt" finds "overshirt". The rest matches from
+  // the start of a word, so "red" does not find "covered".
+  const inName = words.map((word) => sql`strpos(${name}, ${word}) > 0`);
+  const matches = words.map((word, i) =>
+    or(inName[i], sql`${other} ~ ${"\\m" + word}`),
+  );
+
+  return selectProducts()
+    .where(and(...matches))
+    .orderBy(
+      desc(sql`(${and(...inName)})`),
+      asc(products.sortOrder),
+      asc(products.id),
+    );
+}
+
+/** Lowercase text without accents, to compare with the words of a search. */
+function searchable(text: SQL | typeof products.name) {
+  return sql`regexp_replace(normalize(lower(${text}), NFD), '[\\u0300-\\u036f]', '', 'g')`;
 }

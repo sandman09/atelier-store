@@ -12,7 +12,8 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Photo } from "../lib/product";
 
-// Better Auth's tables go in ./auth-schema.ts, re-exported here; see README.
+// Better Auth's tables, generated from src/lib/auth.ts.
+export * from "./auth-schema";
 
 export const categories = pgTable("categories", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),

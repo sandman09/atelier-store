@@ -15,6 +15,7 @@ npm run db:generate  # SQL migrations from src/db/schema.ts into ./drizzle
 npm run db:migrate   # applies migrations to DATABASE_URL
 npm run db:seed      # starting catalogue; keeps existing rows, so safe to rerun
 npm run db:studio
+npm run auth:role -- person@example.com admin  # or `user` to remove admin access
 ```
 
 No test runner is configured.
@@ -23,12 +24,22 @@ Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `BETTER_AUTH_SECRET`
 
 ## Architecture
 
-Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on Neon Postgres. The storefront has a homepage and product pages backed by the database; auth is only a route so far.
+Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on Neon Postgres. The storefront pages are backed by the database. Customers sign in with email and password; `/account` needs a session and `/admin` needs the admin role.
 
 - **Request path for auth:** `src/app/api/auth/[...all]/route.ts` → `auth` (`src/lib/auth.ts`) → Drizzle adapter → `db` (`src/db/index.ts`). Client components use `authClient` from `src/lib/auth-client.ts`; server code uses `auth`.
 - **One schema file for everything:** `src/db/schema.ts` feeds the `db` client, the Better Auth adapter and drizzle-kit. Better Auth's tables must be exported from it. It is also loaded outside Next.js (drizzle-kit, the seed script), so use relative imports there, not `@/`.
 - **`src/db/index.ts` throws on import if `DATABASE_URL` is unset**, and `auth.ts` imports it, which is why builds need the env vars.
 - **The database driver is `drizzle-orm/neon-http`, which has no interactive transactions:** `db.transaction()` throws. Use `db.batch()`, or switch to a different driver if a flow needs real transactions.
+
+### Auth conventions
+
+- Read the session on the server only through `src/lib/session.ts`. Every protected page, Server Action and route handler must call `requireUser` or `requireAdmin` itself: `src/proxy.ts` only checks that a cookie exists, and layouts don't run again on navigation.
+- Call them inside `<Suspense>`, and keep anything private inside the component that calls them. The page shell is sent before the check, so a redirect or not-found from it has status 200.
+- Sign in, sign up and sign out through `authClient`, followed by a full page load. Direct `auth.api` calls skip rate limiting, and client navigation keeps private pages in memory.
+- The role is never accepted from a request. Change it only with `npm run auth:role`.
+- Sessions are renewed by `useSession` in `src/components/account-link.tsx`, because Server Components can't write cookies.
+- Emails are not verified, so never grant access or link orders by email address alone. There is no password reset yet.
+- After changing tables or fields in `src/lib/auth.ts`, run `npx auth@<installed better-auth version> generate --config src/lib/auth.ts --output src/db/auth-schema.ts`, then `db:generate` and `db:migrate`. Do not edit `auth-schema.ts` by hand.
 
 ### Database conventions
 
@@ -52,13 +63,3 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 - Monochrome, light theme only: photography supplies the color. Images are square-cornered, controls use `rounded-control` (2px), and there are no shadows; separate content with space or a hairline (`border-t`).
 - Use the semantic type sizes (`text-display`, `text-title`, `text-heading`, `text-body`, `text-caption`, `text-micro`, `text-label uppercase`). They set line height, and weight where it matters. Headings are deliberately small; do not scale them up for emphasis.
 - `gutter`, `section` and `stack` spacing is fluid, so avoid adding breakpoint overrides to it. Text inside a product tile uses `px-inset`.
-
-## Auth is not set up yet
-
-No sign-in methods are enabled and the schema has no auth tables, so `/api/auth/*` returns a 500 "schema mismatch" error. To enable it:
-
-1. Configure sign-in methods in `src/lib/auth.ts`.
-2. Run `npx auth@latest generate --config src/lib/auth.ts --output src/db/auth-schema.ts`. Do not output to `schema.ts`, which holds the product tables. Then add `export * from "./auth-schema";` to `src/db/schema.ts`.
-3. Run `npm run db:generate`, then `npm run db:migrate`.
-
-Remove this section once that is done.

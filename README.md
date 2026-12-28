@@ -20,23 +20,22 @@ Next.js (App Router), TypeScript, Tailwind CSS, Better Auth, Drizzle ORM and Neo
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:seed` | Add the starting catalogue; existing rows are kept |
 | `npm run db:studio` | Browse the database |
+| `npm run auth:role -- <email> <user\|admin>` | Grant or remove admin access |
 
 ## Structure
 
 - `src/app` – routes, including the Better Auth handler at `api/auth/[...all]`
-- `src/db` – Drizzle client, schema (products and categories) and seed script
+- `src/db` – Drizzle client, schema (products, categories and auth tables), seed and role scripts
 - `src/lib/catalog.ts` – cached product queries
 - `src/lib/campaigns.ts` – homepage campaign and collection images
 - `src/lib/auth.ts` – Better Auth server config
 - `src/lib/auth-client.ts` – Better Auth React client
+- `src/lib/session.ts` – session and role checks for protected pages
+- `src/proxy.ts` – sends signed-out visitors from `/account` and `/admin` to sign in
 
-## Before using auth
+## Accounts
 
-The schema has no auth tables and no sign-in methods are enabled, so `/api/auth/*` returns a
-500 "schema mismatch" error until the Better Auth tables exist:
+Customers sign up at `/sign-up` and sign in at `/sign-in` with an email and password. To create an
+admin, sign up first, then run `npm run auth:role -- person@example.com admin`.
 
-1. Configure sign-in methods in `src/lib/auth.ts`.
-2. Run `npx auth@latest generate --config src/lib/auth.ts --output src/db/auth-schema.ts`.
-   Keep the output out of `schema.ts`, which holds the product tables. Then add
-   `export * from "./auth-schema";` to `src/db/schema.ts`.
-3. Run `npm run db:generate`, then `npm run db:migrate`.
+Emails are not verified and there is no password reset yet.
