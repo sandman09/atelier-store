@@ -28,7 +28,7 @@ export default async function Home() {
             The Winter Collection
           </h1>
           <p className="mt-1">Sharp tailoring, fringe and deep color.</p>
-          <Link href="/#new-in" className="btn btn-overlay mt-6">
+          <Link href="/new-arrivals" className="btn btn-overlay mt-6">
             Shop new in
           </Link>
         </div>
@@ -60,8 +60,6 @@ export default async function Home() {
             key={slug}
             id={slug}
             href={`/collections/${slug}`}
-            // Collection pages do not exist yet; drop this once they do.
-            prefetch={false}
             className="group media-frame media-scrim aspect-product scroll-mt-header text-canvas focus-visible:-outline-offset-4"
           >
             <Image
@@ -138,6 +136,7 @@ export default async function Home() {
           <p className="mt-1">Satin, sheer layers and black for the evening.</p>
           <Link
             href="/collections/evening"
+            // Evening is not a category, so it has no collection page yet.
             prefetch={false}
             className="btn btn-overlay mt-6"
           >

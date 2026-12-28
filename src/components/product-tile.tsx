@@ -7,9 +7,10 @@ type ProductTileProps = {
   product: Product;
   /** Rendered width of the tile, passed to next/image. */
   sizes: string;
+  loading?: "eager" | "lazy";
 };
 
-export function ProductTile({ product, sizes }: ProductTileProps) {
+export function ProductTile({ product, sizes, loading }: ProductTileProps) {
   const { slug, name, detail, priceCents, stock, isNew, photo } = product;
 
   const badge = stock <= 0 ? "Sold out" : isNew ? "New" : null;
@@ -26,6 +27,7 @@ export function ProductTile({ product, sizes }: ProductTileProps) {
           alt={photo.alt}
           fill
           sizes={sizes}
+          loading={loading}
           style={{ objectPosition: photo.position }}
           className="transition-transform duration-700 ease-standard group-hover:scale-[1.03]"
         />

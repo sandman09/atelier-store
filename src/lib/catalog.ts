@@ -17,6 +17,7 @@ const productFields = {
   features: products.features,
   categoryId: products.categoryId,
   category: categories.name,
+  categorySlug: categories.slug,
 };
 
 function selectProducts() {
@@ -80,5 +81,50 @@ export async function getProductSlugs() {
   cacheTag("products");
 
   const rows = await db.select({ slug: products.slug }).from(products);
+  return rows.map(({ slug }) => slug);
+}
+
+/** The most recently added products, newest first. */
+export async function getLatestProducts(count: number) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("products");
+
+  // Products inserted together share a timestamp, so break ties by hand order.
+  return selectProducts()
+    .orderBy(
+      desc(products.createdAt),
+      asc(products.sortOrder),
+      asc(products.id),
+    )
+    .limit(count);
+}
+
+/** A category with its products, or null if there is no such category. */
+export async function getCollection(slug: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("products");
+
+  const [category] = await db
+    .select({ id: categories.id, name: categories.name })
+    .from(categories)
+    .where(eq(categories.slug, slug));
+  if (!category) return null;
+
+  return {
+    name: category.name,
+    products: await selectProducts()
+      .where(eq(products.categoryId, category.id))
+      .orderBy(asc(products.sortOrder), asc(products.id)),
+  };
+}
+
+export async function getCollectionSlugs() {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("products");
+
+  const rows = await db.select({ slug: categories.slug }).from(categories);
   return rows.map(({ slug }) => slug);
 }

@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 export const sections = [
-  { href: "/#new-in", label: "New in" },
-  { href: "/#outerwear", label: "Outerwear" },
-  { href: "/#knitwear", label: "Knitwear" },
+  { href: "/new-arrivals", label: "New in" },
+  { href: "/collections/outerwear", label: "Outerwear" },
+  { href: "/collections/knitwear", label: "Knitwear" },
   { href: "/#leather", label: "Leather goods" },
   { href: "/#evening", label: "Evening" },
   { href: "/#menswear", label: "Menswear" },

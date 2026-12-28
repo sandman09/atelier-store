@@ -78,7 +78,14 @@ async function ProductDetails({
                   </Link>
                 </li>
                 <li aria-hidden="true">/</li>
-                <li>{product.category}</li>
+                <li>
+                  <Link
+                    href={`/collections/${product.categorySlug}`}
+                    className="link-quiet"
+                  >
+                    {product.category}
+                  </Link>
+                </li>
               </ol>
             </nav>
 
