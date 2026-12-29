@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AddToBag } from "@/components/add-to-bag";
 import { ProductTile } from "@/components/product-tile";
 import {
   getProduct,
@@ -100,6 +101,12 @@ async function ProductDetails({
                 {getStockLabel(stock)}
               </p>
             </div>
+
+            <AddToBag
+              key={product.id}
+              productId={product.id}
+              soldOut={stock <= 0}
+            />
 
             <p className="mt-6 max-w-text">{product.description}</p>
 

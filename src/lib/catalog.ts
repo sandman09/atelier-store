@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { categories, products } from "@/db/schema";
 
 const productFields = {
+  id: products.id,
   slug: products.slug,
   name: products.name,
   detail: products.detail,

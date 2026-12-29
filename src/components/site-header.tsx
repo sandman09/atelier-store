@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { AccountLink } from "./account-link";
+import { CartCount } from "./cart-count";
 
 export const sections = [
   { href: "/new-arrivals", label: "New in" },
@@ -42,7 +44,6 @@ export function SiteHeader() {
           >
             Atelier Store
           </Link>
-          {/* The bag has no page yet, so it is not prefetched. */}
           <div className="-mr-3 flex">
             <Link
               href="/search"
@@ -62,14 +63,16 @@ export function SiteHeader() {
             </AccountLink>
             <Link
               href="/bag"
-              prefetch={false}
-              aria-label="Shopping bag"
-              className="grid size-11 place-items-center"
+              className="relative grid size-11 place-items-center"
             >
               <svg {...iconProps}>
                 <path d="M3.5 6.5h13l.75 11H2.75z" />
                 <path d="M7 8.5V5a3 3 0 0 1 6 0v3.5" />
               </svg>
+              <span className="sr-only">Shopping bag</span>
+              <Suspense fallback={null}>
+                <CartCount />
+              </Suspense>
             </Link>
           </div>
         </div>

@@ -43,12 +43,19 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 
 ### Database conventions
 
-- Read products only through `src/lib/catalog.ts`. Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag.
+- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag.
 - Cached stock can be out of date. Anything that sells or reserves stock must read and update it directly in the database.
 - Money is integer euro cents (`priceCents`). Display it with `formatPrice` from `src/lib/product.ts`.
 - Stock is a column on `products`, and photos are JSON on the product row. Both are deliberate while there are no variants; do not split them into tables without a need.
 - Homepage rows are curated, not categories: `homeSection` picks the row and `sortOrder` the position.
 - Change the schema through `db:generate` and `db:migrate`, and never edit a migration that has been applied. Migrate before building, because the build reads products.
+
+### Cart conventions
+
+- The cart is an httpOnly cookie of product ids and quantities, with no table. It belongs to the browser, not the account. The code says "cart"; customers see "bag" (`/bag`).
+- Read it through `getCart` and change it through `src/lib/cart-actions.ts`. `src/lib/cart.ts` reads prices and stock uncached, and limits quantities to stock on every read.
+- Never take a price, stock level or total from the browser. Action arguments and the cookie are untrusted.
+- A cart does not reserve stock. Checkout must take it with a conditional update (`stock = stock - n where stock >= n`).
 
 ### Next.js config that changes how code is written
 
