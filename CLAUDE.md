@@ -20,7 +20,7 @@ npm run auth:role -- person@example.com admin  # or `user` to remove admin acces
 
 No test runner is configured.
 
-Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`. `drizzle.config.ts` loads env files through `@next/env`, so drizzle-kit uses the same `.env.local` as Next.js.
+Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `CRON_SECRET`. For local webhooks, run `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:3000/api/stripe/webhook`. `drizzle.config.ts` loads env files through `@next/env`, so drizzle-kit uses the same `.env.local` as Next.js.
 
 ## Architecture
 
@@ -43,7 +43,7 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 
 ### Database conventions
 
-- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag.
+- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag. For stock, use `revalidateTag("products", { expire: 0 })`: the `"max"` profile shows the old stock to the next visitor.
 - Cached stock can be out of date. Anything that sells or reserves stock must read and update it directly in the database.
 - Money is integer euro cents (`priceCents`). Display it with `formatPrice` from `src/lib/product.ts`.
 - Stock is a column on `products`, and photos are JSON on the product row. Both are deliberate while there are no variants; do not split them into tables without a need.
@@ -55,7 +55,17 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 - The cart is an httpOnly cookie of product ids and quantities, with no table. It belongs to the browser, not the account. The code says "cart"; customers see "bag" (`/bag`).
 - Read it through `getCart` and change it through `src/lib/cart-actions.ts`. `src/lib/cart.ts` reads prices and stock uncached, and limits quantities to stock on every read.
 - Never take a price, stock level or total from the browser. Action arguments and the cookie are untrusted.
-- A cart does not reserve stock. Checkout must take it with a conditional update (`stock = stock - n where stock >= n`).
+- A cart does not reserve stock. Checkout does, in `createOrder`.
+
+### Checkout and order conventions
+
+- Flow: `startCheckout` (`src/lib/checkout-actions.ts`) creates a `pending` order and takes its stock, then sends the customer to Stripe-hosted Checkout. Prices go to Stripe inline from our database; there are no Stripe products to keep in sync.
+- Take stock with `stock = stock - n` in the same `db.batch()` as the order. The `products_stock_check` constraint undoes the whole batch if there is too little; a `where stock >= n` would not.
+- Only `syncOrder` in `src/lib/orders.ts` applies payment results, always from a session retrieved from Stripe. Never trust the return URL or a webhook's payload. It must stay safe to run repeatedly and concurrently, so give every status update a condition on the current status.
+- `pending` and `processing` orders hold stock. Return it only through `release`, and only when Stripe can no longer take the payment.
+- `review` means Stripe took money that doesn't match the order. Nothing leaves that status automatically.
+- `/api/cron/orders` catches up on missed webhooks and must be scheduled in production.
+- Refunds and disputes are not synced yet: a refunded order still says `paid`.
 
 ### Next.js config that changes how code is written
 
