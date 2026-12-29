@@ -3,8 +3,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CartLineControls } from "@/components/cart-line-controls";
+import { CheckoutButton } from "@/components/checkout-button";
+import { OrderItems } from "@/components/order-items";
 import { getCart, type CartLine } from "@/lib/cart";
+import {
+  cancelCheckout,
+  continueCheckout,
+  startCheckout,
+} from "@/lib/checkout-actions";
+import { getOrderItems, getPendingOrder } from "@/lib/orders";
 import { formatPrice } from "@/lib/product";
+import { getSession } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "Your bag",
@@ -37,6 +46,11 @@ export default function BagPage() {
 }
 
 async function Bag() {
+  const session = await getSession();
+  const pending = session && (await getPendingOrder(session.user.id));
+  // The order has already taken its stock, so the cart would look sold out.
+  if (pending) return <OpenCheckout order={pending} />;
+
   const { lines, subtotalCents } = await getCart();
 
   if (lines.length === 0) {
@@ -59,10 +73,49 @@ async function Bag() {
           </li>
         ))}
       </ul>
-      <dl className="flex items-baseline justify-between gap-4 border-y py-4 text-title lg:sticky lg:top-header">
-        <dt>Subtotal</dt>
-        <dd>{formatPrice(subtotalCents)}</dd>
-      </dl>
+      <div className="lg:sticky lg:top-header">
+        <dl className="flex items-baseline justify-between gap-4 border-y py-4 text-title">
+          <dt>Subtotal</dt>
+          <dd>{formatPrice(subtotalCents)}</dd>
+        </dl>
+        <p className="my-4 text-caption text-muted">
+          VAT included. Free delivery, within Portugal only.
+        </p>
+        {subtotalCents > 0 && (
+          <CheckoutButton
+            action={startCheckout.bind(null, subtotalCents)}
+            className="btn btn-primary w-full"
+          >
+            Checkout
+          </CheckoutButton>
+        )}
+      </div>
+    </div>
+  );
+}
+
+async function OpenCheckout({
+  order,
+}: {
+  order: { id: string; totalCents: number };
+}) {
+  const items = await getOrderItems(order.id);
+
+  return (
+    <div className="max-w-2xl">
+      <p className="mb-stack text-muted">
+        We’re holding these items for a short time while you pay. To change
+        them, cancel the checkout first.
+      </p>
+      <OrderItems items={items} totalCents={order.totalCents} />
+      <div className="flex flex-wrap gap-4">
+        <CheckoutButton action={continueCheckout} className="btn btn-primary">
+          Continue to payment
+        </CheckoutButton>
+        <CheckoutButton action={cancelCheckout} className="btn btn-secondary">
+          Cancel checkout
+        </CheckoutButton>
+      </div>
     </div>
   );
 }

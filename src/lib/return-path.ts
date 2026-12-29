@@ -1,9 +1,9 @@
 /**
- * Where to go after signing in. `next` comes from the URL, so only the
- * protected areas are accepted; anything else could lead to another site.
+ * Where to go after signing in. `next` comes from the URL, so only the pages
+ * that ask for it are accepted; anything else could lead to another site.
  */
 export function getReturnPath(next: string | string[] | undefined) {
-  return typeof next === "string" && /^\/(account|admin)(?=[/?]|$)/.test(next)
+  return typeof next === "string" && /^\/(account|admin|bag|checkout\/return)(?=[/?]|$)/.test(next)
     ? next
     : "/account";
 }
