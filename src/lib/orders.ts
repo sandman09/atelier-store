@@ -45,8 +45,9 @@ export function isOrderId(value: unknown): value is string {
 }
 
 function stockChanged() {
-  // Tiles may lag behind briefly; the cart and checkout read live stock.
-  revalidateTag("products", "max");
+  // Not "max", which would show the old stock once more, usually to the buyer.
+  // Not updateTag, which fails in route handlers such as the webhook.
+  revalidateTag("products", { expire: 0 });
 }
 
 /* ---------- Reading ---------- */

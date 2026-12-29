@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import {
   getAvailable,
   isCartFull,
@@ -27,7 +28,11 @@ export async function addToCart(id: number): Promise<CartResult> {
     getAvailable(id),
   ]);
   if (available === null) return { error: unavailable };
-  if (available === 0) return { error: "Sold out" };
+  if (available === 0) {
+    // The page was opened before it sold out, so show it as it is now.
+    refresh();
+    return { error: "Sold out" };
+  }
 
   const current = quantities.get(id) ?? 0;
   if (current >= available) {

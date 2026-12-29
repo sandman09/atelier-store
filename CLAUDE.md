@@ -43,7 +43,7 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 
 ### Database conventions
 
-- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag.
+- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag. For stock, use `revalidateTag("products", { expire: 0 })`: the `"max"` profile shows the old stock to the next visitor.
 - Cached stock can be out of date. Anything that sells or reserves stock must read and update it directly in the database.
 - Money is integer euro cents (`priceCents`). Display it with `formatPrice` from `src/lib/product.ts`.
 - Stock is a column on `products`, and photos are JSON on the product row. Both are deliberate while there are no variants; do not split them into tables without a need.
