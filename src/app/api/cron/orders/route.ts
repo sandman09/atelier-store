@@ -1,7 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { syncOverdueOrders } from "@/lib/orders";
 
-/** Call about every 10 minutes with `Authorization: Bearer <CRON_SECRET>`. */
+/**
+ * Vercel calls this on the schedule in vercel.json, with
+ * `Authorization: Bearer <CRON_SECRET>`. Daily is the most its Hobby plan
+ * allows; about every 10 minutes is better where the plan permits.
+ */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   const given = request.headers.get("authorization") ?? "";

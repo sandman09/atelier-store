@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AccountLink } from "./account-link";
 import { CartCount } from "./cart-count";
+import { SkipLink } from "./skip-link";
 
 export const sections = [
   { href: "/new-arrivals", label: "New in" },
@@ -25,12 +26,7 @@ const iconProps = {
 export function SiteHeader() {
   return (
     <>
-      <a
-        href="#content"
-        className="btn btn-primary sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-20"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <header className="sticky top-0 z-10 bg-canvas">
         <div className="header-bar">
           <div>

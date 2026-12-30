@@ -9,10 +9,12 @@ type OrderItemsProps = {
     quantity: number;
   }[];
   totalCents: number;
+  /** Adds the amounts that make up the total. */
+  breakdown?: { subtotalCents: number; shippingCents: number };
 };
 
 /** What an order contains, at the prices it was placed with. */
-export function OrderItems({ items, totalCents }: OrderItemsProps) {
+export function OrderItems({ items, totalCents, breakdown }: OrderItemsProps) {
   return (
     <>
       <ul className="border-t">
@@ -34,6 +36,18 @@ export function OrderItems({ items, totalCents }: OrderItemsProps) {
           </li>
         ))}
       </ul>
+      {breakdown && (
+        <dl className="grid gap-1 border-b py-4 text-muted">
+          <div className="flex justify-between gap-4">
+            <dt>Subtotal</dt>
+            <dd>{formatPrice(breakdown.subtotalCents)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt>Shipping</dt>
+            <dd>{formatPrice(breakdown.shippingCents)}</dd>
+          </div>
+        </dl>
+      )}
       <dl className="flex items-baseline justify-between gap-4 py-4 text-title">
         <dt>Total</dt>
         <dd>{formatPrice(totalCents)}</dd>

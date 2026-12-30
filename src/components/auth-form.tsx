@@ -2,10 +2,7 @@
 
 import { useState, type SubmitEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-
-const fieldClass =
-  // iOS zooms in on fields with text under 16px.
-  "mt-2 h-control w-full rounded-control border border-line-strong px-4 text-base md:text-body";
+import { fieldClass } from "./field-class";
 
 export function AuthForm({
   mode,

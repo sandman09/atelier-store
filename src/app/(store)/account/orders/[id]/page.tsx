@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { DeliveryAddress } from "@/components/delivery-address";
 import { OrderItems } from "@/components/order-items";
 import { RefreshWhilePending } from "@/components/refresh-while-pending";
 import { getOrder, getOrderItems } from "@/lib/orders";
@@ -79,24 +80,7 @@ async function OrderDetails({ params }: Pick<OrderPageProps, "params">) {
       </p>
       <OrderItems items={items} totalCents={order.totalCents} />
       {address && (
-        <section className="mb-stack border-t py-4">
-          <h2 className="text-heading">Delivery address</h2>
-          <address className="mt-2 not-italic wrap-anywhere text-muted">
-            {[
-              order.shippingName,
-              address.line1,
-              address.line2,
-              [address.postalCode, address.city].filter(Boolean).join(" "),
-              address.country,
-            ]
-              .filter(Boolean)
-              .map((line, i) => (
-                <span key={i} className="block">
-                  {line}
-                </span>
-              ))}
-          </address>
-        </section>
+        <DeliveryAddress name={order.shippingName} address={address} />
       )}
       <Link href="/account" className="link">
         View your account

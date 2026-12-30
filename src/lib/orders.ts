@@ -17,7 +17,7 @@ import { stripe } from "./stripe";
  * gives it back if the payment fails or never happens. Payment results are only
  * applied by syncOrder, which asks Stripe. It can run any number of times, and
  * at the same time as itself: each update only matches the statuses it may
- * change.
+ * change. The one payment change a person makes is approveReviewedOrder.
  */
 
 const minute = 60_000;
@@ -197,7 +197,8 @@ async function release(
   const { rows } = await db.execute(sql`
     with released as (
       update orders
-      set payment_status = ${status}::payment_status, updated_at = now()
+      set payment_status = ${status}::payment_status, stock_returned_at = now(),
+        updated_at = now()
       where id = ${orderId}
         and payment_status in ('pending', 'processing')
         and (not ${onlyWithoutSession}::boolean or stripe_checkout_session_id is null)
@@ -304,6 +305,58 @@ function toAddress(address: Stripe.Address): ShippingAddress {
     postalCode: address.postal_code,
     country: address.country,
   };
+}
+
+/**
+ * Accepts the payment of an order in review, so it can be shipped. Takes the
+ * order's stock again if it was returned. Call it only for an admin.
+ *
+ * One statement, so it happens completely or not at all. `for update` makes a
+ * second approval wait for the first and then find nothing in review. There is
+ * no condition on stock or payment details: the table checks undo everything.
+ */
+export async function approveReviewedOrder(orderId: string): Promise<{
+  error?: "not-in-review" | "out-of-stock" | "missing-payment-details";
+}> {
+  let rows;
+  try {
+    // The cart counts as cleared, or an old return link could now empty a
+    // newer one.
+    ({ rows } = await db.execute<{ took_stock: boolean }>(sql`
+      with reviewed as (
+        select id, stock_returned_at is not null as needs_stock
+        from orders
+        where id = ${orderId} and payment_status = 'review'
+        for update
+      ), approved as (
+        update orders
+        set payment_status = 'paid', paid_at = now(), stock_returned_at = null,
+          cart_cleared_at = coalesce(orders.cart_cleared_at, now()),
+          updated_at = now()
+        from reviewed
+        where orders.id = reviewed.id
+        returning orders.id, reviewed.needs_stock
+      ), taken as (
+        update products
+        set stock = products.stock - order_items.quantity, updated_at = now()
+        from order_items
+        join approved on approved.id = order_items.order_id
+        where products.id = order_items.product_id and approved.needs_stock
+      )
+      select needs_stock as took_stock from approved
+    `));
+  } catch (error) {
+    const constraint = getConstraint(error);
+    if (constraint === "products_stock_check") return { error: "out-of-stock" };
+    if (constraint === "orders_paid_check") {
+      return { error: "missing-payment-details" };
+    }
+    throw error;
+  }
+
+  if (rows.length === 0) return { error: "not-in-review" };
+  if (rows[0].took_stock) stockChanged();
+  return {};
 }
 
 /** True for one caller only, once the order is paid or processing. */
