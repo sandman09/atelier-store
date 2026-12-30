@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function SignOutButton() {
+export function SignOutButton({
+  className = "btn btn-secondary",
+}: {
+  className?: string;
+}) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -31,7 +35,7 @@ export function SignOutButton() {
         type="button"
         onClick={handleClick}
         disabled={pending}
-        className="btn btn-secondary"
+        className={className}
       >
         Sign out
       </button>

@@ -110,14 +110,18 @@ async function ProductDetails({
 
             <p className="mt-6 max-w-text">{product.description}</p>
 
-            <h2 className="mt-stack text-heading">Details</h2>
-            <ul className="mt-2 border-t">
-              {product.features.map((feature) => (
-                <li key={feature} className="border-b py-3">
-                  {feature}
-                </li>
-              ))}
-            </ul>
+            {product.features.length > 0 && (
+              <>
+                <h2 className="mt-stack text-heading">Details</h2>
+                <ul className="mt-2 border-t">
+                  {product.features.map((feature) => (
+                    <li key={feature} className="border-b py-3">
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         </div>
 

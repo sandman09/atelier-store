@@ -21,11 +21,13 @@ const productFields = {
   categorySlug: categories.slug,
 };
 
-function selectProducts() {
+/** Archived products are left out here, so no storefront query can show one. */
+function selectProducts(condition?: SQL) {
   return db
     .select(productFields)
     .from(products)
-    .innerJoin(categories, eq(products.categoryId, categories.id));
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(and(eq(products.isActive, true), condition));
 }
 
 export type Product = Awaited<ReturnType<typeof selectProducts>>[number];
@@ -36,9 +38,10 @@ export async function getHomeProducts() {
   cacheLife("minutes");
   cacheTag("products");
 
-  const rows = await selectProducts()
-    .where(isNotNull(products.homeSection))
-    .orderBy(asc(products.sortOrder), asc(products.id));
+  const rows = await selectProducts(isNotNull(products.homeSection)).orderBy(
+    asc(products.sortOrder),
+    asc(products.id),
+  );
 
   return {
     newIn: rows.filter((product) => product.homeSection === "new_in"),
@@ -52,7 +55,7 @@ export async function getProduct(slug: string): Promise<Product | null> {
   cacheLife("minutes");
   cacheTag("products");
 
-  const [product] = await selectProducts().where(eq(products.slug, slug));
+  const [product] = await selectProducts(eq(products.slug, slug));
   return product ?? null;
 }
 
@@ -66,8 +69,7 @@ export async function getRelatedProducts(
   cacheLife("minutes");
   cacheTag("products");
 
-  return selectProducts()
-    .where(ne(products.slug, slug))
+  return selectProducts(ne(products.slug, slug))
     .orderBy(
       desc(eq(products.categoryId, categoryId)),
       asc(products.sortOrder),
@@ -81,7 +83,10 @@ export async function getProductSlugs() {
   cacheLife("minutes");
   cacheTag("products");
 
-  const rows = await db.select({ slug: products.slug }).from(products);
+  const rows = await db
+    .select({ slug: products.slug })
+    .from(products)
+    .where(eq(products.isActive, true));
   return rows.map(({ slug }) => slug);
 }
 
@@ -115,9 +120,9 @@ export async function getCollection(slug: string) {
 
   return {
     name: category.name,
-    products: await selectProducts()
-      .where(eq(products.categoryId, category.id))
-      .orderBy(asc(products.sortOrder), asc(products.id)),
+    products: await selectProducts(
+      eq(products.categoryId, category.id),
+    ).orderBy(asc(products.sortOrder), asc(products.id)),
   };
 }
 
@@ -165,8 +170,7 @@ async function findProducts(words: string[]) {
     or(inName[i], sql`${other} ~ ${"\\m" + word}`),
   );
 
-  return selectProducts()
-    .where(and(...matches))
+  return selectProducts(and(...matches))
     .orderBy(
       desc(sql`(${and(...inName)})`),
       asc(products.sortOrder),

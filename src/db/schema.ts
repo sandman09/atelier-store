@@ -47,6 +47,8 @@ export const products = pgTable(
     priceCents: integer("price_cents").notNull(),
     /** Units available; 0 is sold out. */
     stock: integer().notNull().default(0),
+    /** Whether the store sells it. Ordered products can't be deleted. */
+    isActive: boolean("is_active").notNull().default(true),
     isNew: boolean("is_new").notNull().default(false),
     /** Null keeps the product off the homepage. */
     homeSection: homeSection("home_section"),
@@ -72,7 +74,7 @@ export const products = pgTable(
   ],
 );
 
-/** Where an order's payment stands. Only Stripe's answer may set `paid`. */
+/** Where an order's payment stands. Only src/lib/orders.ts changes it. */
 export const paymentStatus = pgEnum("payment_status", [
   /** Waiting for the customer to pay. Holds stock. */
   "pending",
@@ -103,6 +105,11 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid().primaryKey().defaultRandom(),
+    /** For people to refer to. Numbers can be skipped. */
+    orderNumber: integer("order_number")
+      .notNull()
+      .generatedAlwaysAsIdentity()
+      .unique(),
     /** The signed-in customer. Accounts with orders can't be deleted. */
     userId: text("user_id")
       .notNull()
@@ -120,6 +127,16 @@ export const orders = pgTable(
     /** When the customer can no longer pay and held stock is due back. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    /**
+     * Set in the same statement that gives the order's stock back, so it is
+     * returned once. Unknown for orders in review from before this column.
+     */
+    stockReturnedAt: timestamp("stock_returned_at", { withTimezone: true }),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    carrier: text(),
+    trackingNumber: text("tracking_number"),
+    /** Never shown to the customer. */
+    adminNote: text("admin_note"),
     /** Set once, so revisiting the return page can't empty a newer cart. */
     cartClearedAt: timestamp("cart_cleared_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -132,6 +149,13 @@ export const orders = pgTable(
   },
   (table) => [
     index("orders_user_id_idx").on(table.userId),
+    // Read backwards for newest first. `.desc()` would add NULLS LAST, which
+    // doesn't match a plain `order by ... desc`.
+    index("orders_created_at_idx").on(table.createdAt),
+    index("orders_payment_status_created_at_idx").on(
+      table.paymentStatus,
+      table.createdAt,
+    ),
     // One open checkout per customer, so a double click can't hold stock twice.
     uniqueIndex("orders_one_pending_per_user_idx")
       .on(table.userId)

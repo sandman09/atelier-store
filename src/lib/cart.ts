@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -68,16 +68,19 @@ export function isCartFull(quantities: Quantities) {
   return quantities.size >= MAX_LINES;
 }
 
-/** How many of a product one cart can hold now, or null if it doesn't exist. */
+/** How many of a product one cart can hold now, or null if it isn't for sale. */
 export async function getAvailable(id: number) {
   const [product] = await db
     .select({ stock: products.stock })
     .from(products)
-    .where(eq(products.id, id));
+    .where(and(eq(products.id, id), eq(products.isActive, true)));
   return product ? Math.min(product.stock, MAX_QUANTITY) : null;
 }
 
-/** The cart at current prices, with quantities limited to current stock. */
+/**
+ * The cart at current prices, with quantities limited to current stock.
+ * Archived products are left out, and return if they are restored.
+ */
 export const getCart = cache(async () => {
   // Prerendering a session's shell would cut the query off with an error.
   await connection();
@@ -96,7 +99,12 @@ export const getCart = cache(async () => {
       photo: products.photo,
     })
     .from(products)
-    .where(inArray(products.id, [...quantities.keys()]));
+    .where(
+      and(
+        inArray(products.id, [...quantities.keys()]),
+        eq(products.isActive, true),
+      ),
+    );
   const byId = new Map(rows.map((row) => [row.id, row]));
 
   const lines = [...quantities].flatMap(([id, requested]) => {

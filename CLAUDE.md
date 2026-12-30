@@ -15,7 +15,8 @@ npm run db:generate  # SQL migrations from src/db/schema.ts into ./drizzle
 npm run db:migrate   # applies migrations to DATABASE_URL
 npm run db:seed      # starting catalogue; keeps existing rows, so safe to rerun
 npm run db:studio
-npm run auth:role -- person@example.com admin  # or `user` to remove admin access
+npm run auth:role -- person@example.com  # shows the account and its id, changes nothing
+npm run auth:role -- <user-id> admin     # or `user`; also signs the account out
 ```
 
 No test runner is configured.
@@ -24,7 +25,7 @@ Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `BETTER_AUTH_SECRET`
 
 ## Architecture
 
-Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on Neon Postgres. The storefront pages are backed by the database. Customers sign in with email and password; `/account` needs a session and `/admin` needs the admin role.
+Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on Neon Postgres. The storefront pages are backed by the database. Customers sign in with email and password; `/account` needs a session and `/admin` needs the admin role. Storefront pages live in `src/app/(store)`, whose layout has the header and footer; `src/app/admin` has its own.
 
 - **Request path for auth:** `src/app/api/auth/[...all]/route.ts` → `auth` (`src/lib/auth.ts`) → Drizzle adapter → `db` (`src/db/index.ts`). Client components use `authClient` from `src/lib/auth-client.ts`; server code uses `auth`.
 - **One schema file for everything:** `src/db/schema.ts` feeds the `db` client, the Better Auth adapter and drizzle-kit. Better Auth's tables must be exported from it. It is also loaded outside Next.js (drizzle-kit, the seed script), so use relative imports there, not `@/`.
@@ -36,14 +37,16 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 - Read the session on the server only through `src/lib/session.ts`. Every protected page, Server Action and route handler must call `requireUser` or `requireAdmin` itself: `src/proxy.ts` only checks that a cookie exists, and layouts don't run again on navigation.
 - Call them inside `<Suspense>`, and keep anything private inside the component that calls them. The page shell is sent before the check, so a redirect or not-found from it has status 200.
 - Sign in, sign up and sign out through `authClient`, followed by a full page load. Direct `auth.api` calls skip rate limiting, and client navigation keeps private pages in memory.
-- The role is never accepted from a request. Change it only with `npm run auth:role`.
-- Sessions are renewed by `useSession` in `src/components/account-link.tsx`, because Server Components can't write cookies.
+- The role is never accepted from a request. Change it only with `npm run auth:role`, by user id.
+- Sessions are renewed by `useSession` in `src/components/account-link.tsx`, and in `session-renewal.tsx` for admin, because Server Components can't write cookies.
 - Emails are not verified, so never grant access or link orders by email address alone. There is no password reset yet.
 - After changing tables or fields in `src/lib/auth.ts`, run `npx auth@<installed better-auth version> generate --config src/lib/auth.ts --output src/db/auth-schema.ts`, then `db:generate` and `db:migrate`. Do not edit `auth-schema.ts` by hand.
 
 ### Database conventions
 
-- Read products only through `src/lib/catalog.ts`, except in the cart (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag. For stock, use `revalidateTag("products", { expire: 0 })`: the `"max"` profile shows the old stock to the next visitor.
+- Read products only through `src/lib/catalog.ts`, except in the cart and admin (below). Every query there uses `use cache`, `cacheLife("minutes")` and `cacheTag("products")`; code that changes products must invalidate that tag. For stock, use `revalidateTag("products", { expire: 0 })`: the `"max"` profile shows the old stock to the next visitor. Admin actions use `updateTag("products")`, which only works in Server Actions.
+- Products are archived (`isActive`), never deleted. Everything the storefront reads or sells must exclude archived ones.
+- `products.stock` is units available to sell, not units on the shelf: orders have already taken theirs.
 - Cached stock can be out of date. Anything that sells or reserves stock must read and update it directly in the database.
 - Money is integer euro cents (`priceCents`). Display it with `formatPrice` from `src/lib/product.ts`.
 - Stock is a column on `products`, and photos are JSON on the product row. Both are deliberate while there are no variants; do not split them into tables without a need.
@@ -61,11 +64,19 @@ Next.js 16 App Router, React 19, Tailwind CSS 4, Better Auth, and Drizzle ORM on
 
 - Flow: `startCheckout` (`src/lib/checkout-actions.ts`) creates a `pending` order and takes its stock, then sends the customer to Stripe-hosted Checkout. Prices go to Stripe inline from our database; there are no Stripe products to keep in sync.
 - Take stock with `stock = stock - n` in the same `db.batch()` as the order. The `products_stock_check` constraint undoes the whole batch if there is too little; a `where stock >= n` would not.
-- Only `syncOrder` in `src/lib/orders.ts` applies payment results, always from a session retrieved from Stripe. Never trust the return URL or a webhook's payload. It must stay safe to run repeatedly and concurrently, so give every status update a condition on the current status.
-- `pending` and `processing` orders hold stock. Return it only through `release`, and only when Stripe can no longer take the payment.
-- `review` means Stripe took money that doesn't match the order. Nothing leaves that status automatically.
-- `/api/cron/orders` catches up on missed webhooks and must be scheduled in production.
+- Only `syncOrder` in `src/lib/orders.ts` applies payment results (except `approveReviewedOrder`, below), always from a session retrieved from Stripe. Never trust the return URL or a webhook's payload. It must stay safe to run repeatedly and concurrently, so give every status update a condition on the current status.
+- `pending` and `processing` orders hold stock. Return it only through `release`, and only when Stripe can no longer take the payment. It sets `stockReturnedAt` in the same statement.
+- `review` means Stripe took money that doesn't match the order. Nothing leaves that status automatically. An admin can approve it to `paid` through `approveReviewedOrder`, which takes the stock again if it had been returned.
+- `/api/cron/orders` catches up on missed webhooks and is scheduled in `vercel.json`: daily, the most Vercel's Hobby plan allows.
 - Refunds and disputes are not synced yet: a refunded order still says `paid`.
+
+### Admin conventions
+
+- Admin reads and actions live in `src/lib/admin-*.ts`. Reads are uncached, and every read and action calls `requireAdmin` itself, outside any `try`.
+- Give admin pages no title and don't add `admin/not-found.tsx`: both would reveal the area to non-admins.
+- The product form must never include stock, because saving it would undo sales. Change stock only through `adjustStock`, which adds or removes units and is not safe to repeat.
+- Slugs are fixed after creation. Photo URLs go through `normalizePhotoUrl`, which gives the one form `next.config.ts` allows.
+- Shipping is separate from `paymentStatus`. Edits that don't change the payment must leave the order's `updatedAt` alone: `syncOverdueOrders` uses it to find stuck payments.
 
 ### Next.js config that changes how code is written
 

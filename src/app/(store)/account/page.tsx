@@ -2,14 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
+import { formatDate } from "@/lib/date";
 import { getOrders, paymentLabels } from "@/lib/orders";
 import { formatPrice } from "@/lib/product";
 import { requireUser } from "@/lib/session";
-
-const dateFormat = new Intl.DateTimeFormat("en-IE", {
-  dateStyle: "long",
-  timeZone: "Europe/Lisbon",
-});
 
 export const metadata: Metadata = {
   title: "Account",
@@ -69,7 +65,7 @@ async function AccountDetails() {
                   }
                   className="link"
                 >
-                  {dateFormat.format(order.createdAt)}
+                  {formatDate(order.createdAt)}
                 </Link>
                 <p className="mt-1 text-caption text-muted">
                   {paymentLabels[order.paymentStatus]}
